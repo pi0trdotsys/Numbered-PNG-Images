@@ -1,0 +1,35 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  images:
+    name: Check image series
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Every NumberN.png from 1 to N exists and is a valid PNG
+        run: |
+          set -e
+          max=$(ls Number*.png | sed -E 's/Number([0-9]+)\.png/\1/' | sort -n | tail -1)
+          echo "highest number: $max"
+          for i in $(seq 1 "$max"); do
+            f="Number$i.png"
+            test -f "$f" || { echo "::error::missing $f"; exit 1; }
+            file "$f" | grep -q 'PNG image data' || { echo "::error file=$f::not a valid PNG"; exit 1; }
+          done
+          echo "all $max files present and valid"
